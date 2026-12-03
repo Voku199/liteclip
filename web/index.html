@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lite Clip</title>
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- the painted sky: long strokes bent by turbulence, streaked by a bristle
+     texture, fading into the dark below the status line -->
+<svg class="paint" aria-hidden="true" viewBox="0 0 440 700" preserveAspectRatio="xMidYMin slice">
+  <defs>
+    <filter id="stroke" x="-15%" y="-60%" width="130%" height="220%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.014 0.06" numOctaves="2" seed="7" result="warp"/>
+      <feDisplacementMap in="SourceGraphic" in2="warp" scale="24" xChannelSelector="R" yChannelSelector="G" result="shape"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.55" numOctaves="1" seed="2" result="bristle"/>
+      <feColorMatrix in="bristle" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.2 0 0 0 1.9" result="streaks"/>
+      <feComposite in="shape" in2="streaks" operator="in" result="streaked"/>
+      <feGaussianBlur in="streaked" stdDeviation="0.35"/>
+    </filter>
+  </defs>
+  <rect width="440" height="700" fill="#1c1712"/>
+  <g filter="url(#stroke)" opacity=".75">       <!-- the dim lower canvas behind the list -->
+    <ellipse cx="120" cy="250" rx="190" ry="12" fill="#4f6a80" transform="rotate(-3 120 250)"/>
+    <ellipse cx="360" cy="290" rx="150" ry="10" fill="#6b4a5e" transform="rotate(4 360 290)"/>
+    <ellipse cx="60"  cy="340" rx="140" ry="11" fill="#4a9470" transform="rotate(2 60 340)"/>
+    <ellipse cx="300" cy="380" rx="190" ry="9"  fill="#c99a4a" transform="rotate(-2 300 380)"/>
+    <ellipse cx="150" cy="430" rx="170" ry="10" fill="#6b4a5e" transform="rotate(-4 150 430)"/>
+    <ellipse cx="400" cy="470" rx="130" ry="9"  fill="#d4622a" transform="rotate(3 400 470)"/>
+    <ellipse cx="90"  cy="520" rx="160" ry="9"  fill="#4f6a80" transform="rotate(2 90 520)"/>
+    <ellipse cx="320" cy="570" rx="170" ry="8"  fill="#4a9470" transform="rotate(-3 320 570)"/>
+    <ellipse cx="180" cy="620" rx="190" ry="9"  fill="#6b4a5e" transform="rotate(1 180 620)"/>
+    <ellipse cx="400" cy="660" rx="120" ry="8"  fill="#c99a4a" transform="rotate(-5 400 660)"/>
+  </g>
+  <g filter="url(#stroke)">
+    <ellipse cx="80"  cy="18"  rx="170" ry="26" fill="#4f6a80" transform="rotate(-4 80 18)"/>
+    <ellipse cx="330" cy="14"  rx="160" ry="22" fill="#6b4a5e" transform="rotate(3 330 14)"/>
+    <ellipse cx="220" cy="44"  rx="190" ry="16" fill="#5b7fa3" transform="rotate(-2 220 44)"/>
+    <ellipse cx="400" cy="60"  rx="110" ry="24" fill="#d4622a" transform="rotate(-6 400 60)"/>
+    <ellipse cx="120" cy="66"  rx="150" ry="14" fill="#c99a4a" transform="rotate(5 120 66)"/>
+    <ellipse cx="300" cy="88"  rx="170" ry="15" fill="#e07440" transform="rotate(-3 300 88)"/>
+    <ellipse cx="40"  cy="98"  rx="120" ry="18" fill="#4a9470" transform="rotate(-5 40 98)"/>
+    <ellipse cx="200" cy="118" rx="200" ry="12" fill="#6b4a5e" transform="rotate(2 200 118)"/>
+    <ellipse cx="380" cy="128" rx="120" ry="16" fill="#c99a4a" transform="rotate(6 380 128)"/>
+    <ellipse cx="110" cy="146" rx="160" ry="12" fill="#d4622a" transform="rotate(-2 110 146)"/>
+    <ellipse cx="290" cy="166" rx="190" ry="11" fill="#4f6a80" transform="rotate(3 290 166)"/>
+    <ellipse cx="60"  cy="188" rx="140" ry="10" fill="#4a9470" transform="rotate(-4 60 188)"/>
+    <ellipse cx="350" cy="206" rx="130" ry="10" fill="#6b4a5e" transform="rotate(-2 350 206)"/>
+  </g>
+  <g filter="url(#stroke)" opacity=".85">
+    <ellipse cx="170" cy="30"  rx="60" ry="5" fill="#ece5d8" opacity=".55" transform="rotate(-3 170 30)"/>
+    <ellipse cx="340" cy="74"  rx="54" ry="5" fill="#f3d9a4" transform="rotate(-5 340 74)"/>
+    <ellipse cx="70"  cy="80"  rx="44" ry="4" fill="#e9a04a" transform="rotate(4 70 80)"/>
+    <ellipse cx="250" cy="104" rx="70" ry="4" fill="#f3d9a4" opacity=".7" transform="rotate(2 250 104)"/>
+    <ellipse cx="420" cy="30"  rx="40" ry="5" fill="#4a9470" transform="rotate(-8 420 30)"/>
+    <ellipse cx="150" cy="128" rx="50" ry="4" fill="#5b7fa3" transform="rotate(-3 150 128)"/>
+  </g>
+</svg>
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <filter id="brushy"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="4"/>
+    <feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+</svg>
+
+<header class="bar">
+  <div class="bar__drag pywebview-drag-region">
+    <h1 class="logo pywebview-drag-region">Lite <span>Clip</span></h1>
+  </div>
+  <button class="icon-btn" id="btn-settings" aria-label="Nastavení" aria-expanded="false" aria-controls="settings">
+    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="m10.3 3 -.5 2.3a7 7 0 0 0-1.9 1.1L5.7 5.6 4 8.5l1.8 1.6a7 7 0 0 0 0 2.2L4 13.9l1.7 2.9 2.2-.8a7 7 0 0 0 1.9 1.1l.5 2.3h3.4l.5-2.3a7 7 0 0 0 1.9-1.1l2.2.8 1.7-2.9-1.8-1.6a7 7 0 0 0 0-2.2L20 8.5l-1.7-2.9-2.2.8a7 7 0 0 0-1.9-1.1L13.7 3Z"/></svg>
+  </button>
+  <button class="icon-btn win-only" id="btn-min" aria-label="Minimalizovat">
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" d="M6 12.5h12"/></svg>
+  </button>
+  <button class="icon-btn icon-btn--close win-only" id="btn-close" aria-label="Zavřít okno" title="Zavřít okno, nahrávání běží dál v liště">
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" d="m7 7 10 10M17 7 7 17"/></svg>
+  </button>
+</header>
+
+<section class="status" aria-live="polite">
+  <span class="dot" id="dot" data-state="starting"></span>
+  <span class="status__text" id="status-text">spouštím…</span>
+  <kbd id="hotkey" title="Klávesa pro uložení clipu">F8</kbd>
+  <span class="status__actions">
+    <button class="text-btn" id="btn-save">uložit teď</button>
+    <button class="text-btn" id="btn-pause">pauza</button>
+  </span>
+</section>
+
+<main class="list" id="list" aria-label="Clipy"></main>
+
+<footer class="foot">
+  <button class="text-btn text-btn--path" id="btn-folder" title="Otevřít složku s clipy">Videa\Clipy</button>
+  <span class="ram" id="ram">RAM –</span>
+</footer>
+
+<aside class="settings" id="settings" aria-label="Nastavení" hidden>
+  <div class="settings__inner" id="settings-body"></div>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<template id="tpl-clip">
+  <article class="clip">
+    <button class="thumb" data-act="open"><img alt="" loading="lazy" decoding="async"></button>
+    <div class="meta">
+      <span class="game"></span>
+      <span class="info"></span>
+      <span class="more">
+        <button class="text-btn" data-act="reveal">ve složce</button>
+        <button class="text-btn" data-act="delete">smazat</button>
+      </span>
+    </div>
+    <button class="send" data-act="discord">→ Discord</button>
+  </article>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
