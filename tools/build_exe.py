@@ -35,6 +35,11 @@ PyInstaller.__main__.run([
     "--hidden-import", "pystray._win32",
     "--hidden-import", "ui",
     "--exclude-module", "tkinter",
+    # Optional imports of PIL/pywebview/setuptools that a global site-packages
+    # drags in (~40 MB). Nothing here uses them; ssl stays (LoL Live Client API).
+    *[a for mod in ("numpy", "cryptography", "bcrypt", "gevent", "greenlet", "zope",
+                    "yaml", "jinja2", "setuptools", "pkg_resources", "pygame", "_testcapi")
+      for a in ("--exclude-module", mod)],
     "--workpath", BUILD,
     "--specpath", BUILD,
     "--distpath", os.path.join(ROOT, "dist"),
