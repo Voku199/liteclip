@@ -1,5 +1,6 @@
 """Real ffmpeg runs on a generated noisy clip (hard to compress on purpose)."""
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,50 @@ class MediaLiveTest(unittest.TestCase):
             f.write(b"not a video")
         with self.assertRaises(LookupError):
             media.make_thumb(self.ff, bad, os.path.join(self.tmp.name, "thumbs"))
+
+
+@unittest.skipUnless(FOUND, "no ffmpeg")
+class CompactLiveTest(unittest.TestCase):
+    """A clip over 10 MB is swapped in place for the very file "→ Discord" would make."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ff, caps = FOUND
+        cls.encoder = ffcmd.pick_encoder(cls.ff, caps)
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.big = os.path.join(cls.tmp.name, "big.mp4")
+        subprocess.run([cls.ff, "-hide_banner", "-loglevel", "error", "-y",
+                        "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=8,noise=alls=40:allf=t",
+                        "-f", "lavfi", "-i", "sine=f=440:d=8",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "16M", "-c:a", "aac", cls.big],
+                       check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_clip_is_replaced_by_its_discord_version(self):
+        folder = os.path.join(self.tmp.name, "clips")
+        os.makedirs(folder)
+        clip = os.path.join(folder, "Valorant 2026-12-08 18-41-03.mp4")
+        shutil.copyfile(self.big, clip)
+        self.assertGreater(os.path.getsize(clip), 10_000_000)
+        discord, compressed = media.prepare_for_discord(self.ff, self.encoder, self.big, 10,
+                                                        os.path.join(self.tmp.name, "discord"))
+        self.assertTrue(compressed)
+
+        self.assertTrue(media.compact_clip(self.ff, self.encoder, clip, 50))
+        self.assertEqual(os.listdir(folder), [os.path.basename(clip)])
+        self.assertLessEqual(os.path.getsize(clip), 10_000_000)
+        info = ffcmd.media_info(self.ff, clip)
+        self.assertAlmostEqual(info["duration"], 8, delta=0.3)
+        with open(clip, "rb") as a, open(discord, "rb") as b:
+            self.assertTrue(a.read() == b.read(), "compacted clip differs from the Discord copy")
+
+        out, compressed = media.prepare_for_discord(self.ff, self.encoder, clip, 10,
+                                                    os.path.join(self.tmp.name, "discord"))
+        self.assertEqual((out, compressed), (clip, False))          # "→ Discord" just copies it now
+        self.assertFalse(media.compact_clip(self.ff, self.encoder, clip, 10))
 
 
 if __name__ == "__main__":

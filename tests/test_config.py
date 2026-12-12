@@ -22,6 +22,19 @@ class SanitizeTest(unittest.TestCase):
                           c["monitor"], c["mic"], c["discord_mb"], c["folder"], c["autostart"]),
                          ("F8", 30, "normal", 60, "1080", 0, False, 10, FOLDER, False))
 
+    def test_compact_saving_is_on_by_default(self):
+        self.assertIs(clean()["compact"], True)
+
+    def test_compact_can_be_turned_off_but_only_with_a_bool(self):
+        self.assertIs(clean(compact=False)["compact"], False)
+        self.assertIs(clean(compact=0)["compact"], True)
+        self.assertIs(clean(compact="no")["compact"], True)
+
+    def test_auto_clip_is_on_by_default_and_only_takes_a_bool(self):
+        self.assertIs(clean()["auto_clip"], True)
+        self.assertIs(clean(auto_clip=False)["auto_clip"], False)
+        self.assertIs(clean(auto_clip="off")["auto_clip"], True)
+
     def test_unknown_keys_are_dropped(self):
         self.assertNotIn("evil", clean(evil=1))
 

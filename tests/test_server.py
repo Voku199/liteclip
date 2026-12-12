@@ -51,6 +51,10 @@ class StubCore:
         self.calls.append(("update_settings", data))
         return data
 
+    def cs2_gsi(self, payload):
+        self.calls.append(("cs2_gsi", payload))
+        return payload.get("auth", {}).get("token") == "gsi"
+
 
 class ServerTest(unittest.TestCase):
     def setUp(self):
@@ -138,6 +142,19 @@ class ServerTest(unittest.TestCase):
                                                                     "Host": f"127.0.0.1:{self.srv.port}"})
         self.assertEqual(c.getresponse().status, 400)
         c.close()
+
+    def test_cs2_posts_its_state_without_our_header_token(self):
+        state = {"auth": {"token": "gsi"}, "player": {"steamid": "1"}}
+        status, body, _ = self.req("POST", "/gsi/cs2", state, token=None)
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+        self.assertEqual(self.core.calls, [("cs2_gsi", state)])
+
+    def test_cs2_state_with_a_wrong_token_is_refused(self):
+        self.assertEqual(self.req("POST", "/gsi/cs2", {"auth": {"token": "x"}}, token=None)[0], 403)
+
+    def test_gsi_route_is_post_only_and_the_api_token_still_guards_the_rest(self):
+        self.assertEqual(self.req("GET", "/gsi/cs2", token=None)[0], 403)
+        self.assertEqual(self.req("POST", "/api/save", {"auth": {"token": "gsi"}}, token=None)[0], 403)
 
 
 if __name__ == "__main__":

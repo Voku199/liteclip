@@ -4,6 +4,7 @@ import json
 import logging
 import math
 import os
+import queue
 import secrets
 import shutil
 import struct
@@ -14,6 +15,7 @@ import time
 import wave
 from datetime import datetime
 
+import autoclip
 import config
 import ffcmd
 import media
@@ -33,6 +35,9 @@ APP_SCRIPT = os.path.join(HERE, "app.py")
 FROZEN = getattr(sys, "frozen", False)          # LiteClip.exe: the same exe is both the core and the window
 WINDOW_TITLE = "Lite Clip"
 CAPTURE_KEYS = ("clip_seconds", "quality", "fps", "resolution", "monitor", "mic", "ffmpeg")
+COMPACT_WAIT = 15 * 60          # longest "→ Discord"/"Otevřít" waits for a clip being compacted
+AUTO_POST = 4.0                 # an automatic clip keeps this many seconds after the last kill
+AUTO_LEAD = 3.0                 # ...and at least this many before the first one
 
 
 def needs_restart(old, new):
@@ -97,6 +102,14 @@ class Core:
         self._quitting = False
         self._lock = threading.RLock()
         self._sounds = {}
+        self._compacting = {}            # clip path key -> (file name, Event set once it's compacted)
+        self._compact_queue = queue.Queue()
+        self._compact_thread = None
+        self.burst = autoclip.Burst(post=AUTO_POST)
+        self.cs2 = autoclip.Cs2Tracker()
+        self.lol = autoclip.LolWatcher(lambda label: self.auto_hit("League of Legends", label))
+        self.gsi_token = None            # stable across runs: it's written into CS2's cfg folder
+        self._auto_thread = None
 
     # ── lifecycle ───────────────────────────────────────────────────────────
 
@@ -104,6 +117,7 @@ class Core:
         os.makedirs(self.data_dir, exist_ok=True)
         self._make_sounds()
         self._clean_cache()
+        media.clean_parts(self.cfg["folder"])
         self.server.start()
         runtime = os.path.join(self.data_dir, "runtime.json")
         with open(runtime, "w", encoding="utf-8") as f:
@@ -114,6 +128,10 @@ class Core:
         except HotkeyTaken as e:
             self.hotkey_error = str(e)
         threading.Thread(target=self._prepare, name="prepare", daemon=True).start()
+        self.gsi_token = self._load_gsi_token()
+        self._auto_thread = threading.Thread(target=self._auto_loop, name="autoclip", daemon=True)
+        self._auto_thread.start()
+        self._apply_auto_clip()
         if show_ui:
             self.show_ui()
 
@@ -126,6 +144,7 @@ class Core:
             self._ui.terminate()
         if self.recorder:
             self.recorder.stop()
+        self.lol.stop()
         self.hotkey.stop()
         self.server.stop()
         if self.on_quit:
@@ -235,8 +254,10 @@ class Core:
                 rs = self.recorder.status()
                 st, err = ("starting" if rs["state"] == "idle" else rs["state"]), rs["error"]
             pids = self.recorder.pids() if self.recorder else []
+            compacting = [name for name, _ in self._compacting.values()]
             return {
                 "state": st, "error": err, "saving": self.saving, "event": dict(self._event),
+                "compacting": compacting,
                 "hotkey": self.cfg["hotkey"], "hotkey_error": self.hotkey_error,
                 "clip_seconds": self.cfg["clip_seconds"], "folder": self.cfg["folder"],
                 "encoder": self.env["encoder"] if self.env else None,
@@ -267,18 +288,23 @@ class Core:
         threading.Thread(target=self._save, args=(time.time(),), name="save", daemon=True).start()
         return {"ok": True}
 
-    def _save(self, press):
+    def _save(self, press, game=None, label=None):
+        """label set = an automatic clip (game is then known, not guessed from the focused window)."""
         try:
             if not self.recorder or self.paused:
                 raise RecorderError("Nahrávání neběží" + (" (je pozastavené)" if self.paused else ""))
-            title, exe = winutil.foreground_app()
-            game = game_label(title, exe)
+            if not game:
+                title, exe = winutil.foreground_app()
+                game = game_label(title, exe)
+            if label:
+                game = f"{game} – {label}"
             os.makedirs(self.cfg["folder"], exist_ok=True)
             out = unique_path(self.cfg["folder"], clip_filename(game, datetime.fromtimestamp(press)))
             self.recorder.save(press, self.cfg["clip_seconds"], out)
             winutil.play_sound(self._sounds.get("saved", ""))
-            self._notify("saved", f"Uloženo: {game}", os.path.basename(out))
+            self._notify("saved", f"{'Auto clip' if label else 'Uloženo'}: {game}", os.path.basename(out))
             log.info("clip saved: %s", out)
+            self._queue_compact(out)
         except (RecorderError, OSError) as e:
             log.warning("save failed: %s", e)
             winutil.play_sound(self._sounds.get("error", ""))
@@ -286,6 +312,111 @@ class Core:
         finally:
             with self._lock:
                 self.saving = False
+
+    # ── automatic clips: a kill in LoL/CS2 saves a clip by itself ──────────
+
+    def _load_gsi_token(self):
+        path = os.path.join(self.data_dir, "gsi_token")
+        try:
+            with open(path, encoding="ascii") as f:
+                token = f.read().strip()
+            if len(token) >= 16:
+                return token
+        except (OSError, ValueError):
+            pass
+        token = secrets.token_urlsafe(18)
+        with open(path, "w", encoding="ascii") as f:
+            f.write(token)
+        return token
+
+    def _apply_auto_clip(self):
+        if self.cfg["auto_clip"]:
+            self.lol.start()
+            work = lambda: autoclip.install_cs2(self.server.port, self.gsi_token)    # noqa: E731
+        else:
+            self.lol.stop()
+            work = autoclip.remove_cs2
+        threading.Thread(target=work, name="cs2-cfg", daemon=True).start()
+
+    def auto_hit(self, game, label, now=None):
+        with self._lock:
+            if not self.cfg["auto_clip"] or self.paused or not self.recorder:
+                return
+            self.burst.max_span = max(AUTO_POST + 1, self.cfg["clip_seconds"] - AUTO_LEAD)
+            self.burst.hit(game, label, time.time() if now is None else now)
+        log.info("auto clip event: %s %s", game, label)
+
+    def cs2_gsi(self, payload):
+        """POST /gsi/cs2 from the game. False = wrong token."""
+        auth = payload.get("auth") if isinstance(payload, dict) else None
+        given = auth.get("token") if isinstance(auth, dict) else None
+        if not (isinstance(given, str) and self.gsi_token
+                and secrets.compare_digest(given.encode(), self.gsi_token.encode())):
+            return False
+        label = self.cs2.update(payload)
+        if label:
+            self.auto_hit("CS2", label)
+        return True
+
+    def auto_tick(self, now=None):
+        """Save the burst's clip once it's due. Returns True when one was saved."""
+        with self._lock:
+            if self.saving:
+                return False                     # F8 clip in progress: ours stays due, try again
+            due = self.burst.due(time.time() if now is None else now)
+            if not due:
+                return False
+            self.saving = True
+        press, game, label = due
+        self._save(press, game, label)
+        return True
+
+    def _auto_loop(self):
+        while not self._quitting:
+            try:
+                self.auto_tick()
+            except Exception:
+                log.exception("auto clip failed")
+            time.sleep(0.25)
+
+    # ── compaction: a fresh clip is swapped for its Discord-sized version ──
+
+    @staticmethod
+    def _key(path):
+        return os.path.normcase(os.path.abspath(path))
+
+    def _queue_compact(self, path):
+        with self._lock:
+            if not self.cfg["compact"] or not self.env:
+                return
+            self._compacting[self._key(path)] = (os.path.basename(path), threading.Event())
+            job = (path, self.env["ffmpeg"], self.env["encoder"], self.cfg["discord_mb"])
+            self._compact_queue.put(job)
+            if not self._compact_thread:
+                self._compact_thread = threading.Thread(target=self._compact_worker, name="compact", daemon=True)
+                self._compact_thread.start()
+
+    def _compact_worker(self):
+        while True:                                  # one clip at a time
+            path, ff, encoder, limit_mb = self._compact_queue.get()
+            replaced = False
+            try:
+                replaced = media.compact_clip(ff, encoder, path, limit_mb)
+            except Exception:
+                log.exception("compacting %s failed", path)
+            finally:
+                with self._lock:
+                    _, ev = self._compacting.pop(self._key(path), (None, None))
+                if ev:
+                    ev.set()
+            if replaced:
+                self._notify("compacted", "", os.path.basename(path))
+
+    def _wait_compact(self, path, timeout=COMPACT_WAIT):
+        with self._lock:
+            _, ev = self._compacting.get(self._key(path), (None, None))
+        if ev:
+            ev.wait(timeout)
 
     def _clip(self, name):
         path = safe_clip_path(self.cfg["folder"], name)
@@ -295,6 +426,7 @@ class Core:
 
     def discord(self, name):
         path = self._clip(name)
+        self._wait_compact(path)                     # then the small file is what gets pasted
         if not self.env:
             raise ValueError("ffmpeg ještě není připravený")
         out, compressed = media.prepare_for_discord(self.env["ffmpeg"], self.env["encoder"], path,
@@ -309,14 +441,18 @@ class Core:
         return media.make_thumb(self.env["ffmpeg"], path, os.path.join(self.data_dir, "thumbs"))
 
     def open_clip(self, name):
-        winutil.open_path(self._clip(name))
+        path = self._clip(name)
+        self._wait_compact(path)                     # a player would keep the original from being replaced
+        winutil.open_path(path)
 
     def reveal(self, name):
         winutil.reveal(self._clip(name))
 
     def delete(self, name):
+        path = self._clip(name)
+        self._wait_compact(path)                     # ffmpeg is reading it until then
         try:
-            winutil.recycle(self._clip(name))
+            winutil.recycle(path)
         except OSError as e:
             raise ValueError(str(e))
 
@@ -359,6 +495,8 @@ class Core:
                 winutil.set_autostart(new["autostart"], autostart_command())
             config.save(self.cfg_path, new)
             self.cfg = new
+            if new["auto_clip"] != old["auto_clip"]:
+                self._apply_auto_clip()
             if new["ffmpeg"] != old["ffmpeg"]:
                 if self.recorder:
                     self.recorder.stop()

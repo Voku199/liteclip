@@ -207,7 +207,7 @@ def concat_cmd(ff, segments, out):
             "-map", "0", "-c", "copy", "-movflags", "+faststart", out]
 
 
-def compress_cmd(ff, src, out, plan, encoder):
+def compress_cmd(ff, src, out, plan, encoder, fmt=None):
     v, a = plan["video_kbps"], plan["audio_kbps"]
     rate = ["-b:v", f"{v}k", "-maxrate", f"{v}k", "-bufsize", f"{v * 2}k"]
     if encoder == "h264_nvenc":
@@ -220,7 +220,8 @@ def compress_cmd(ff, src, out, plan, encoder):
         venc = ["-c:v", "libx264", "-preset", "veryfast", *rate]
     return [ff, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", src,
             "-vf", f"scale=-2:{plan['height']},fps={plan['fps']}", *venc, "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", f"{a}k", "-ac", "2", "-movflags", "+faststart", out]
+            "-c:a", "aac", "-b:a", f"{a}k", "-ac", "2", "-movflags", "+faststart",
+            *(["-f", fmt] if fmt else []), out]
 
 
 def thumb_cmd(ff, src, out):

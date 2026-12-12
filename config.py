@@ -30,6 +30,8 @@ DEFAULTS = {
     "mic": False,
     "mic_device": "",
     "discord_mb": 10,
+    "compact": True,            # swap every new clip for its Discord-sized version (<= 10 MB)
+    "auto_clip": True,          # save a clip by itself after a kill (LoL, CS2), see autoclip.py
     "folder": "",
     "autostart": False,
     "ffmpeg": "",
@@ -46,7 +48,7 @@ def sanitize(raw, default_folder):
             out[key] = v
     if type(raw.get("monitor")) is int and raw["monitor"] >= 0:
         out["monitor"] = raw["monitor"]
-    for key in ("mic", "autostart"):
+    for key in ("mic", "autostart", "compact", "auto_clip"):
         if type(raw.get(key)) is bool:
             out[key] = raw[key]
     for key in ("mic_device", "ffmpeg"):

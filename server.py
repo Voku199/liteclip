@@ -1,5 +1,6 @@
 """Local HTTP API for the window. 127.0.0.1 only, every API call needs the
-per-run token, and the Host header must be ours (DNS rebinding)."""
+per-run token, and the Host header must be ours (DNS rebinding). Exception:
+POST /gsi/cs2, where CS2 reports kills with its own stable token in the body."""
 import hmac
 import json
 import logging
@@ -28,6 +29,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml",
          ".png": "image/png", ".ico": "image/x-icon", ".jpg": "image/jpeg"}
 MAX_BODY = 64 * 1024
+MAX_GSI_BODY = 512 * 1024
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -107,8 +109,27 @@ class _Handler(BaseHTTPRequestHandler):
             return self._call(getattr(self.server.core, GET_API[url.path]))
         self._json(404, {"error": "Nenalezeno"})
 
+    def _gsi(self):
+        """CS2 Game State Integration. The game can't send our headers; its
+        token (stable, written in its cfg) comes inside the JSON body."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_GSI_BODY:
+            return self._json(413, {"error": "Moc velké"})
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return self._json(400, {"error": "Špatný JSON"})
+        try:
+            ok = self.server.core.cs2_gsi(body)
+        except Exception:
+            log.exception("CS2 state failed")
+            return self._json(500, {"error": "chyba"})
+        self._json(200 if ok else 403, {"ok": bool(ok)})
+
     def do_POST(self):
         url = urlsplit(self.path)
+        if url.path == "/gsi/cs2":
+            return self._gsi()
         if not (self._host_ok() and self._token_ok()):          # header only: forms can't set it
             return self._json(403, {"error": "Zakázáno"})
         if url.path not in POST_API:

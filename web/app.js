@@ -89,11 +89,16 @@
     $("#ram").title = "jádro " + Math.round(core) + " MB, nahrávání " + Math.round(ff) + " MB (okno se nepočítá, po zavření zmizí)";
 
     var ev = s.event;
-    if (lastEvent !== null && ev.id !== lastEvent && ev.text) {
-      toast(ev.text, ev.kind);
+    if (lastEvent !== null && ev.id !== lastEvent) {
+      if (ev.text) toast(ev.text, ev.kind);
       if (ev.kind === "saved") { fresh = ev.name; loadClips(); }
+      if (ev.kind === "compacted") loadClips();          // new size, new thumbnail
     }
     lastEvent = ev.id;
+    var busy = s.compacting || [];
+    listEl.querySelectorAll(".clip").forEach(function (el) {
+      el.classList.toggle("compacting", busy.indexOf(el.dataset.name) !== -1);
+    });
     if (!listEl.children.length || listEl.querySelector(".empty")) renderEmpty();
   }
 
@@ -322,6 +327,14 @@
 
     body.appendChild(row("Limit Discordu", "Větší clip se před zkopírováním sám zmenší.",
       seg("discord_mb", [[10, "10 MB zdarma"], [50, "50 MB Basic"], [500, "500 MB Nitro"]])));
+
+    body.appendChild(row("Úsporné ukládání",
+      "Nový clip se hned po uložení zmenší na nejvýš 10 MB, stejně jako pro Discord. Originál se nenechává.",
+      null, sw("compact", "Úsporné ukládání")));
+
+    body.appendChild(row("Automatické clipy",
+      "Po zabití v League of Legends nebo CS2 se clip uloží sám (pár sekund po killu, víc killů za sebou = jeden clip). CS2 po zapnutí jednou restartuj.",
+      null, sw("auto_clip", "Automatické clipy")));
 
     var path = el("div", { class: "path" });
     path.appendChild(el("code", { title: settings.folder }, settings.folder));

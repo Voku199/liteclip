@@ -25,6 +25,7 @@ body {
   margin: 0;
   display: grid;
   grid-template-rows: var(--bar-h) auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);   /* an implicit auto column grows to the widest row and overflows */
   background: var(--earth);
   color: var(--bone);
   font: 13px/1.5 var(--mono);
@@ -159,6 +160,7 @@ kbd.taken { color: var(--alarm); border-color: var(--alarm); text-decoration: li
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .info { font-size: 11.5px; color: var(--dust); }
+.clip.compacting .info::after { content: " · zmenšuje se…"; }
 .more { display: flex; gap: 0; margin: 2px 0 -4px -7px; opacity: 0; transition: opacity .2s; }
 .clip:hover .more, .clip:focus-within .more { opacity: 1; }
 .more .text-btn { font-size: 11px; padding: 2px 7px; }
